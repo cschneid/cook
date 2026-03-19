@@ -60,6 +60,7 @@ function usage(): void {
 
 ${BOLD}Usage:${RESET}
   cook "work"                          Single LLM call (no review)
+  cook @prompt.md                      Read prompt from file (@file syntax)
   cook "work" review                   Work + review loop (default prompts)
   cook "work" "review" "gate"          Work + review loop (custom prompts)
   cook "work" review x3                Review loop repeated 3 times

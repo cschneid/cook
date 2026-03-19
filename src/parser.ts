@@ -1,6 +1,31 @@
 // src/parser.ts — Unified parser producing a recursive AST from CLI args
 
+import fs from 'fs'
 import type { SandboxMode } from './runner.js'
+
+// --- @file prompt resolution ---
+
+/**
+ * If a string starts with @, read the file at that path and return its contents.
+ * Use @@ to escape a literal @ at the start (e.g., "@@mention" → "@mention").
+ * Paths are resolved relative to cwd.
+ */
+export function resolvePrompt(value: string): string
+export function resolvePrompt(value: string | undefined): string | undefined
+export function resolvePrompt(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  if (value.startsWith('@@')) return value.slice(1) // escape: @@ → literal @
+  if (value.startsWith('@')) {
+    const filePath = value.slice(1)
+    if (!filePath) throw new Error('@ requires a file path (e.g., @prompt.md)')
+    try {
+      return fs.readFileSync(filePath, 'utf8')
+    } catch (err: any) {
+      throw new Error(`Cannot read prompt file "${filePath}": ${err.message}`)
+    }
+  }
+  return value
+}
 
 // --- AST Node Types ---
 
@@ -97,10 +122,10 @@ export function buildParsedFlags(flags: Record<string, string>): ParsedFlags {
   const sandbox = (sandboxFlag === 'agent' || sandboxFlag === 'docker') ? sandboxFlag : undefined
 
   return {
-    work: flags['--work'],
-    review: flags['--review'],
-    gate: flags['--gate'],
-    iterate: flags['--iterate'],
+    work: resolvePrompt(flags['--work']),
+    review: resolvePrompt(flags['--review']),
+    gate: resolvePrompt(flags['--gate']),
+    iterate: resolvePrompt(flags['--iterate']),
     maxIterations: flags['--max-iterations'] ? parseInt(flags['--max-iterations'], 10) : undefined,
     model: flags['--model'],
     agent: flags['--agent'],
@@ -138,7 +163,7 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
     throw new Error(`Work prompt is required (got reserved keyword "${tokens[0]}")`)
   }
 
-  let current: Node = { type: 'work', prompt: parsedFlags.work ?? tokens[0] }
+  let current: Node = { type: 'work', prompt: parsedFlags.work ?? resolvePrompt(tokens[0]) }
   i = 1
 
   // Scan for implicit review mode: bare strings/numbers after work that aren't keywords
@@ -154,7 +179,7 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
         i++
         break // bare number terminates positional scan
       }
-      positionalPrompts.push(tokens[i])
+      positionalPrompts.push(resolvePrompt(tokens[i]))
       i++
     }
 
@@ -227,7 +252,7 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
           i++
           break
         }
-        prompts.push(tokens[i])
+        prompts.push(resolvePrompt(tokens[i]))
         i++
       }
 
@@ -261,7 +286,7 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
       if (i >= tokens.length || isReserved(tokens[i]) || isBareNumber(tokens[i])) {
         throw new Error('ralph requires a gate prompt string')
       }
-      const gatePrompt = tokens[i]
+      const gatePrompt = resolvePrompt(tokens[i])
       i++
 
       current = { type: 'ralph', inner: current, maxTasks, gatePrompt }
@@ -304,13 +329,13 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
           i++
           // Consume optional criteria string
           if (resolver !== 'compare' && i < tokens.length && !isReserved(tokens[i]) && !isBareNumber(tokens[i])) {
-            criteria = tokens[i]
+            criteria = resolvePrompt(tokens[i])
             i++
           }
         } else if (!isReserved(tokens[i]) && !isBareNumber(tokens[i])) {
           // Bare string after vN without keyword — implicit pick with criteria
           resolver = 'pick'
-          criteria = tokens[i]
+          criteria = resolvePrompt(tokens[i])
           i++
         }
       }
@@ -346,13 +371,13 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
                 resolver2 = resolverToken2
                 i++
                 if (resolver2 !== 'compare' && i < tokens.length && !isReserved(tokens[i]) && !isBareNumber(tokens[i])) {
-                  criteria2 = tokens[i]
+                  criteria2 = resolvePrompt(tokens[i])
                   i++
                 }
               } else if (!isReserved(tokens[i]) && !isBareNumber(tokens[i])) {
                 // Bare string after second-level vN — implicit pick with criteria
                 resolver2 = 'pick'
-                criteria2 = tokens[i]
+                criteria2 = resolvePrompt(tokens[i])
                 i++
               }
             }
@@ -468,7 +493,7 @@ export function parse(args: string[]): { ast: Node; flags: ParsedFlags } {
         rTokenIdx = 1
         // Consume criteria
         if (resolver !== 'compare' && rTokenIdx < resolverTokens.length && !isReserved(resolverTokens[rTokenIdx]) && !isBareNumber(resolverTokens[rTokenIdx])) {
-          criteria = resolverTokens[rTokenIdx]
+          criteria = resolvePrompt(resolverTokens[rTokenIdx])
           rTokenIdx++
         }
       }
@@ -505,7 +530,7 @@ export function parse(args: string[]): { ast: Node; flags: ParsedFlags } {
               resolver2 = r2
               rTokenIdx++
               if (resolver2 !== 'compare' && rTokenIdx < resolverTokens.length) {
-                criteria2 = resolverTokens[rTokenIdx]
+                criteria2 = resolvePrompt(resolverTokens[rTokenIdx])
                 rTokenIdx++
               }
             }

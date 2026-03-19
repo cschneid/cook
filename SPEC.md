@@ -29,6 +29,31 @@ cook "<work>" [xN | repeat N] [review ["<review>"] ["<gate>"] ["<iterate>"] [max
 
 ---
 
+## @file prompts
+
+Any prompt string can be loaded from a file by prefixing it with `@`. This works everywhere — work prompts, review prompts, gate prompts, ralph gate prompts, and criteria strings.
+
+```sh
+# Work prompt from file
+cook @prompts/dark-mode.md
+
+# Review prompt from file
+cook "Implement dark mode" review @prompts/review.md @prompts/gate.md
+
+# Flag-based prompts from files
+cook "work" --review @review-prompt.txt --gate @gate-prompt.txt
+
+# Criteria from file
+cook "A" vs "B" pick @criteria.md
+
+# Ralph gate from file
+cook "work" ralph 5 @ralph-gate.md
+```
+
+Paths are resolved relative to the current working directory. Use `@@` to escape a literal `@` at the start of a prompt.
+
+---
+
 ## The Cook
 
 A cook with no operators is a single LLM call:
