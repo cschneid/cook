@@ -36,6 +36,7 @@ export interface ParsedFlags {
   ralphModel?: string
   showRequest: boolean
   noWait: boolean
+  dryRun: boolean
 }
 
 // --- Reserved keywords and patterns ---
@@ -62,7 +63,7 @@ const VALUE_FLAGS = new Set([
   '--work-model', '--review-model', '--gate-model', '--iterate-model', '--ralph-model',
   '--max-iterations',
 ])
-const BOOLEAN_FLAGS = new Set(['--hide-request', '--no-wait'])
+const BOOLEAN_FLAGS = new Set(['--hide-request', '--no-wait', '--dry-run'])
 
 export function separateFlags(args: string[]): { flags: Record<string, string>; positional: string[] } {
   const flags: Record<string, string> = {}
@@ -117,6 +118,7 @@ export function buildParsedFlags(flags: Record<string, string>): ParsedFlags {
     ralphModel: flags['--ralph-model'],
     showRequest: flags['--hide-request'] !== 'true',
     noWait: flags['--no-wait'] === 'true',
+    dryRun: flags['--dry-run'] === 'true',
   }
 }
 

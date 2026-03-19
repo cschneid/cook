@@ -8,7 +8,7 @@ import { loadConfig, type AgentName, type CookConfig, type StepName, type StepSe
 import type { SandboxMode } from './runner.js'
 import { DEFAULT_COOK_MD, loadCookMD } from './template.js'
 import { logPhase, logStep, logOK, logErr, logWarn, BOLD, RESET } from './log.js'
-import { parse, separateFlags, buildParsedFlags, type ParsedFlags } from './parser.js'
+import { parse, separateFlags, buildParsedFlags, type ParsedFlags, type Node } from './parser.js'
 import { execute, cleanupActiveExecutions, type ExecutionContext } from './executor.js'
 
 const DEFAULT_COOK_CONFIG_JSON = `{
@@ -94,6 +94,7 @@ ${BOLD}Options:${RESET}
   --sandbox MODE                  Sandbox mode (agent|docker, default: agent)
   --no-wait                       Disable rate-limit retry (fail fast)
   --hide-request                  Hide the templated request for each step
+  --dry-run                       Show execution plan without running agents
   -h, --help                      Show this help`)
   process.exit(1)
 }
@@ -375,6 +376,33 @@ async function cmdDoctor(args: string[]): Promise<void> {
   }
 }
 
+// --- Dry run ---
+
+function formatAST(node: Node, indent = 0): string {
+  const pad = '  '.repeat(indent)
+  switch (node.type) {
+    case 'work':
+      return `${pad}work: "${node.prompt}"`
+    case 'repeat':
+      return `${pad}repeat ×${node.count}:\n${formatAST(node.inner, indent + 1)}`
+    case 'review':
+      return `${pad}review (max ${node.maxIterations} iterations):\n` +
+        `${formatAST(node.inner, indent + 1)}\n` +
+        (node.reviewPrompt ? `${pad}  review: "${node.reviewPrompt}"\n` : '') +
+        (node.gatePrompt ? `${pad}  gate: "${node.gatePrompt}"\n` : '') +
+        (node.iteratePrompt ? `${pad}  iterate: "${node.iteratePrompt}"` : '')
+    case 'ralph':
+      return `${pad}ralph (max ${node.maxTasks} tasks):\n` +
+        `${formatAST(node.inner, indent + 1)}\n` +
+        `${pad}  gate: "${node.gatePrompt}"`
+    case 'composition':
+      return `${pad}${node.resolver}${node.criteria ? ` "${node.criteria}"` : ''} — ${node.branches.length} branches:\n` +
+        node.branches.map((b, i) => `${pad}  branch ${i + 1}:\n${formatAST(b, indent + 2)}`).join('\n')
+    default:
+      return `${pad}${(node as Node).type}: ${JSON.stringify(node)}`
+  }
+}
+
 // --- Main ---
 
 const args = process.argv.slice(2)
@@ -420,6 +448,17 @@ async function main() {
         console.error(`\u2502 ${pad(line)} \u2502`)
       }
       console.error(`\u2514\u2500${'─'.repeat(maxLen)}\u2500\u2518`)
+
+      // Dry run: show AST and exit without executing
+      if (parsedFlags.dryRun) {
+        console.error('')
+        logPhase('Execution plan (dry run)')
+        console.error('')
+        console.error(formatAST(ast))
+        console.error('')
+        logOK('No agents were called.')
+        break
+      }
 
       if (parsedFlags.noWait) {
         config.retry.enabled = false
