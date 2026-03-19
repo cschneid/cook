@@ -11,6 +11,7 @@ export type Node =
   | { type: 'repeat'; inner: Node; count: number }
   | { type: 'review'; inner: Node; reviewPrompt?: string; gatePrompt?: string; iteratePrompt?: string; maxIterations: number }
   | { type: 'ralph'; inner: Node; maxTasks: number; gatePrompt: string }
+  | { type: 'test'; inner: Node; command: string }
   | { type: 'composition'; branches: Node[]; resolver: Resolver; criteria?: string }
 
 // --- Parsed flags ---
@@ -40,7 +41,7 @@ export interface ParsedFlags {
 
 // --- Reserved keywords and patterns ---
 
-const RESERVED_KEYWORDS = new Set(['review', 'ralph', 'race', 'repeat', 'vs', 'pick', 'merge', 'compare'])
+const RESERVED_KEYWORDS = new Set(['review', 'ralph', 'race', 'repeat', 'vs', 'pick', 'merge', 'compare', 'test'])
 const XN_PATTERN = /^x(\d+)$/i
 const VN_PATTERN = /^v(\d+)$/i
 const BARE_NUMBER = /^\d+$/
@@ -243,6 +244,18 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
         iteratePrompt,
         maxIterations,
       }
+      continue
+    }
+
+    // test keyword — deterministic gate (run shell command, pass/fail on exit code)
+    if (lower === 'test') {
+      i++
+      if (i >= tokens.length || isReserved(tokens[i]) || isBareNumber(tokens[i])) {
+        throw new Error('test requires a command string (e.g., test "npm test")')
+      }
+      const command = tokens[i]
+      i++
+      current = { type: 'test', inner: current, command }
       continue
     }
 

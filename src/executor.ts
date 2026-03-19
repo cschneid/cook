@@ -79,6 +79,8 @@ export async function execute(node: Node, ctx: ExecutionContext): Promise<Execut
       return executeReview(node, ctx)
     case 'ralph':
       return executeRalph(node, ctx)
+    case 'test':
+      return executeTest(node, ctx)
     case 'composition':
       return executeComposition(node, ctx)
   }
@@ -183,6 +185,40 @@ async function executeRepeat(
   }
 
   return result
+}
+
+// --- Test: deterministic gate (shell command) ---
+
+async function executeTest(
+  node: { type: 'test'; inner: Node; command: string },
+  ctx: ExecutionContext,
+): Promise<ExecutionResult> {
+  // Execute inner node first
+  const result = await execute(node.inner, ctx)
+
+  // Run shell command as deterministic gate
+  logPhase(`Test gate: ${node.command}`)
+  try {
+    const output = execSync(node.command, {
+      cwd: ctx.projectRoot,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 300_000, // 5 minute timeout
+    })
+    logOK(`Test passed (exit 0)`)
+    return { ...result, lastMessage: result.lastMessage + `\n\n[test gate: PASSED]\n${output}` }
+  } catch (err: any) {
+    const stderr = err.stderr?.toString() ?? ''
+    const stdout = err.stdout?.toString() ?? ''
+    const exitCode = err.status ?? 1
+    logErr(`Test failed (exit ${exitCode})`)
+    if (stderr) logStep(`stderr: ${stderr.trim().split('\n')[0]}`)
+    throw new Error(
+      `Test gate failed: "${node.command}" exited with code ${exitCode}\n` +
+      (stdout ? `stdout:\n${stdout}\n` : '') +
+      (stderr ? `stderr:\n${stderr}\n` : '')
+    )
+  }
 }
 
 // --- Review: work→review→gate loop ---
@@ -712,6 +748,26 @@ async function executeBranchForComposition(
         }
       }
       return result
+    }
+
+    case 'test': {
+      // Execute inner, then run shell command as gate
+      const result = await executeBranchForComposition(node.inner, ctx, pool, emitter)
+      logPhase(`Test gate: ${node.command}`)
+      try {
+        const output = execSync(node.command, {
+          cwd: ctx.projectRoot,
+          encoding: 'utf8',
+          stdio: ['pipe', 'pipe', 'pipe'],
+          timeout: 300_000,
+        })
+        logOK(`Test passed (exit 0)`)
+        return { ...result, lastMessage: result.lastMessage + `\n\n[test gate: PASSED]\n${output}` }
+      } catch (err: any) {
+        const exitCode = err.status ?? 1
+        logErr(`Test failed (exit ${exitCode})`)
+        throw new Error(`Test gate failed: "${node.command}" exited with code ${exitCode}`)
+      }
     }
 
     case 'composition': {
