@@ -79,6 +79,8 @@ export async function execute(node: Node, ctx: ExecutionContext): Promise<Execut
       return executeReview(node, ctx)
     case 'ralph':
       return executeRalph(node, ctx)
+    case 'map':
+      return executeMap(node, ctx)
     case 'composition':
       return executeComposition(node, ctx)
   }
@@ -179,6 +181,63 @@ async function executeRepeat(
       lastMessage: result.lastMessage,
       repeatPass: pass,
       maxRepeatPasses: node.count,
+    })
+  }
+
+  return result
+}
+
+// --- Map: apply work to each file matching a glob ---
+
+/**
+ * Recursively rewrite prompt strings in an AST node, prepending `prefix`.
+ * Creates a deep copy — does not mutate the original.
+ */
+function prefixPrompt(node: Node, prefix: string): Node {
+  switch (node.type) {
+    case 'work':
+      return { ...node, prompt: `${node.prompt} ${prefix}` }
+    case 'repeat':
+      return { ...node, inner: prefixPrompt(node.inner, prefix) }
+    case 'review':
+      return { ...node, inner: prefixPrompt(node.inner, prefix) }
+    case 'ralph':
+      return { ...node, inner: prefixPrompt(node.inner, prefix) }
+    case 'map':
+      return { ...node, inner: prefixPrompt(node.inner, prefix) }
+    case 'composition':
+      return { ...node, branches: node.branches.map(b => prefixPrompt(b, prefix)) }
+  }
+}
+
+async function executeMap(
+  node: { type: 'map'; inner: Node; pattern: string },
+  ctx: ExecutionContext,
+): Promise<ExecutionResult> {
+  // Expand glob relative to project root
+  const files = fs.globSync(node.pattern, { cwd: ctx.projectRoot })
+    .sort()
+
+  if (files.length === 0) {
+    logWarn(`Map: no files matched pattern "${node.pattern}"`)
+    return { lastMessage: `No files matched: ${node.pattern}` }
+  }
+
+  logPhase(`Map — ${files.length} files matching "${node.pattern}"`)
+  for (const f of files) { logStep(`  ${f}`) }
+
+  let result: ExecutionResult = { lastMessage: ctx.lastMessage }
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]
+    logPhase(`Map [${i + 1}/${files.length}]: ${file}`)
+
+    // Create a modified AST with the file path appended to the work prompt
+    const mapped = prefixPrompt(node.inner, file)
+
+    result = await execute(mapped, {
+      ...ctx,
+      lastMessage: result.lastMessage,
     })
   }
 
@@ -710,6 +769,25 @@ async function executeBranchForComposition(
         if (verdict === 'DONE') {
           return { ...result, lastMessage: output }
         }
+      }
+      return result
+    }
+
+    case 'map': {
+      // Expand glob and run inner node for each file
+      const files = fs.globSync(node.pattern, { cwd: ctx.projectRoot }).sort()
+      if (files.length === 0) {
+        logWarn(`Map: no files matched "${node.pattern}"`)
+        return { lastMessage: `No files matched: ${node.pattern}` }
+      }
+      let result: ExecutionResult = { lastMessage: ctx.lastMessage }
+      for (let i = 0; i < files.length; i++) {
+        logPhase(`Map [${i + 1}/${files.length}]: ${files[i]}`)
+        const mapped = prefixPrompt(node.inner, files[i])
+        result = await executeBranchForComposition(mapped, {
+          ...ctx,
+          lastMessage: result.lastMessage,
+        }, pool, emitter)
       }
       return result
     }

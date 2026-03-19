@@ -25,7 +25,7 @@ cook "<work>" [xN | repeat N] [review ["<review>"] ["<gate>"] ["<iterate>"] [max
      [vN | race N] [resolver] ["<criteria>"]
 ```
 
-**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
+**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`, `map`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
 
 ---
 
@@ -88,6 +88,54 @@ cook "work" x3 review x3:
 ```
 
 `x1` is valid and equivalent to no `xN` (a no-op).
+
+---
+
+## map
+
+The `map` keyword applies work to each file matching a glob pattern. Like `xN` but with different inputs instead of identical copies. Each file path is appended to the work prompt, and files are processed sequentially with output flowing forward.
+
+```sh
+cook "<work>" map "<glob-pattern>"
+```
+
+```sh
+# Write tests for each model
+cook "Write unit tests for" map "src/models/*.ts"
+
+# Review + lint each component
+cook "Refactor for accessibility" review map "src/components/*.tsx"
+
+# Add JSDoc to each file
+cook "Add comprehensive JSDoc comments to" map "src/utils/*.ts"
+```
+
+The glob pattern is expanded relative to the project root. Files are sorted alphabetically and processed one at a time.
+
+### How prompts work
+
+For each matched file, the file path is appended to the innermost work prompt:
+
+```
+cook "Write tests for" map "src/models/*.ts"
+```
+
+If the glob matches `src/models/User.ts`, `src/models/Post.ts`, `src/models/Comment.ts`:
+
+```
+File 1/3: work "Write tests for src/models/Comment.ts"
+File 2/3: work "Write tests for src/models/Post.ts"
+File 3/3: work "Write tests for src/models/User.ts"
+```
+
+### map composes with operators
+
+Each iteration can include review, xN, or any other operator:
+
+```sh
+cook "Refactor" review map "src/**/*.ts"       # review loop per file
+cook "Polish" x3 map "src/components/*.tsx"     # 3 polish passes per file
+```
 
 ---
 
