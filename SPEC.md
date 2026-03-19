@@ -20,12 +20,12 @@ Operators compose left to right by position:
 
 ```
 cook "<work>" [xN | repeat N] [review ["<review>"] ["<gate>"] ["<iterate>"] [max-iterations]] \
-     [ralph [N] "<ralph-gate>"] \
+     [test "<command>"] [ralph [N] "<ralph-gate>"] \
      [vN | race N | vs ... ] [resolver] ["<criteria>"] \
      [vN | race N] [resolver] ["<criteria>"]
 ```
 
-**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
+**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`, `test`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
 
 ---
 
@@ -130,6 +130,47 @@ When the `review` keyword is used with no prompts, defaults are applied:
 - **gate prompt**: `Based on the review, respond with exactly DONE or ITERATE on its own line, followed by a brief reason. DONE if: the work is complete and no High severity issues remain. ITERATE if: there are High severity issues or the work is incomplete.`
 - **iterate**: reuses the work prompt
 - **max-iterations**: 3
+
+---
+
+## test
+
+The `test` keyword adds a deterministic gate — a shell command that must exit 0 for the pipeline to continue. Unlike `review` (which uses an LLM to judge), `test` runs an actual command: test suites, linters, type checkers, or any script.
+
+```sh
+cook "<work>" [xN] [review ...] test "<command>"
+```
+
+If the command exits 0, the pipeline continues. If it exits non-zero, the pipeline fails immediately.
+
+```sh
+# Run tests after work
+cook "Add dark mode" test "npm test"
+
+# Review loop, then test gate
+cook "Add dark mode" review test "npm test"
+
+# Repeat 3 times, review, then verify
+cook "Refactor auth module" x3 review test "npm run lint && npm test"
+```
+
+### test composes with everything
+
+`test` wraps everything to its left, just like the other operators:
+
+```
+cook "work" test "npm test"              # work → test
+cook "work" review test "npm test"       # work → review loop → test
+cook "work" x3 review test "npm test"    # work×3 → review loop → test
+```
+
+### test in composition branches
+
+Each branch in a `vs` or `vN` can have its own test gate:
+
+```sh
+cook "JWT auth" test "npm test" vs "Session auth" test "npm test" pick "best"
+```
 
 ---
 
