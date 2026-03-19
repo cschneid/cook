@@ -79,6 +79,8 @@ export async function execute(node: Node, ctx: ExecutionContext): Promise<Execut
       return executeReview(node, ctx)
     case 'ralph':
       return executeRalph(node, ctx)
+    case 'chain':
+      return executeChain(node, ctx)
     case 'composition':
       return executeComposition(node, ctx)
   }
@@ -179,6 +181,25 @@ async function executeRepeat(
       lastMessage: result.lastMessage,
       repeatPass: pass,
       maxRepeatPasses: node.count,
+    })
+  }
+
+  return result
+}
+
+// --- Chain: sequential different work ---
+
+async function executeChain(
+  node: { type: 'chain'; steps: Node[] },
+  ctx: ExecutionContext,
+): Promise<ExecutionResult> {
+  let result: ExecutionResult = { lastMessage: ctx.lastMessage }
+
+  for (let i = 0; i < node.steps.length; i++) {
+    logPhase(`Chain step ${i + 1}/${node.steps.length}`)
+    result = await execute(node.steps[i], {
+      ...ctx,
+      lastMessage: result.lastMessage,
     })
   }
 
@@ -710,6 +731,17 @@ async function executeBranchForComposition(
         if (verdict === 'DONE') {
           return { ...result, lastMessage: output }
         }
+      }
+      return result
+    }
+
+    case 'chain': {
+      let result: ExecutionResult = { lastMessage: ctx.lastMessage }
+      for (let i = 0; i < node.steps.length; i++) {
+        result = await executeBranchForComposition(node.steps[i], {
+          ...ctx,
+          lastMessage: result.lastMessage,
+        }, pool, emitter)
       }
       return result
     }

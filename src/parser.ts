@@ -11,6 +11,7 @@ export type Node =
   | { type: 'repeat'; inner: Node; count: number }
   | { type: 'review'; inner: Node; reviewPrompt?: string; gatePrompt?: string; iteratePrompt?: string; maxIterations: number }
   | { type: 'ralph'; inner: Node; maxTasks: number; gatePrompt: string }
+  | { type: 'chain'; steps: Node[] }
   | { type: 'composition'; branches: Node[]; resolver: Resolver; criteria?: string }
 
 // --- Parsed flags ---
@@ -40,7 +41,7 @@ export interface ParsedFlags {
 
 // --- Reserved keywords and patterns ---
 
-const RESERVED_KEYWORDS = new Set(['review', 'ralph', 'race', 'repeat', 'vs', 'pick', 'merge', 'compare'])
+const RESERVED_KEYWORDS = new Set(['review', 'ralph', 'race', 'repeat', 'vs', 'pick', 'merge', 'compare', 'then'])
 const XN_PATTERN = /^x(\d+)$/i
 const VN_PATTERN = /^v(\d+)$/i
 const BARE_NUMBER = /^\d+$/
@@ -400,6 +401,41 @@ export function parse(args: string[]): { ast: Node; flags: ParsedFlags } {
       return { ast, flags: parsedFlags }
     }
     throw new Error('Work prompt is required')
+  }
+
+  // Check for then in positional tokens (sequential chain)
+  const hasThen = positional.some(t => t.toLowerCase() === 'then')
+
+  if (hasThen) {
+    // Split into step segments on "then"
+    const segments: string[][] = []
+    let current: string[] = []
+
+    for (const token of positional) {
+      if (token.toLowerCase() === 'then') {
+        if (current.length === 0) {
+          throw new Error('Empty step before "then"')
+        }
+        segments.push(current)
+        current = []
+      } else {
+        current.push(token)
+      }
+    }
+
+    // Push final segment
+    if (current.length > 0) {
+      segments.push(current)
+    }
+
+    if (segments.length < 2) {
+      throw new Error('then requires at least 2 steps')
+    }
+
+    // Parse each step segment independently
+    const steps: Node[] = segments.map(seg => parsePipeline(seg, parsedFlags))
+
+    return { ast: { type: 'chain', steps }, flags: parsedFlags }
   }
 
   // Check for vs in positional tokens
