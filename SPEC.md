@@ -339,6 +339,7 @@ This runs 3 independent vs instances, then picks the best of the 3 winners.
 --iterate-model MODEL
 --ralph-model MODEL
 --hide-request          Hide the templated request for each step
+--dry-run               Show execution plan (parsed AST) without running agents
 ```
 
 ---
