@@ -23,9 +23,11 @@ cook "<work>" [xN | repeat N] [review ["<review>"] ["<gate>"] ["<iterate>"] [max
      [ralph [N] "<ralph-gate>"] \
      [vN | race N | vs ... ] [resolver] ["<criteria>"] \
      [vN | race N] [resolver] ["<criteria>"]
+
+cook "<step-A>" then "<step-B>" [then "<step-C>" ...]
 ```
 
-**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
+**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`, `then`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
 
 ---
 
@@ -38,6 +40,38 @@ cook "Implement dark mode"
 ```
 
 That's it — one agent call, done.
+
+---
+
+## then (chain)
+
+The `then` keyword chains different work steps sequentially, with output flowing forward. Unlike `xN` (which repeats the same work), `then` lets you run different prompts in order, each seeing the previous step's output.
+
+```sh
+cook "<step-A>" then "<step-B>" [then "<step-C>" ...]
+```
+
+```sh
+# Three-step pipeline
+cook "Write the database schema" then "Implement the API endpoints" then "Write integration tests"
+
+# Each step can have its own operators
+cook "Design the API" review then "Implement it" x3 review then "Write tests"
+```
+
+Each segment between `then` keywords is parsed as a full pipeline — it can include `xN`, `review`, `ralph`, or any other operator:
+
+```
+cook "Design API" review then "Implement" x3 review then "Write tests" review
+```
+
+Expanded:
+
+```
+Step 1: "Design API" → review loop (until DONE)
+Step 2: "Implement" × 3 → review loop (until DONE)  [sees step 1 output]
+Step 3: "Write tests" → review loop (until DONE)    [sees step 2 output]
+```
 
 ---
 
