@@ -65,6 +65,7 @@ ${BOLD}Usage:${RESET}
   cook "work" review x3                Review loop repeated 3 times
   cook "work" x3 review               Work repeated 3 times, then review
   cook "work" review ralph 5 "gate"   Review loop + ralph outer loop
+  cook "work" map "src/*.ts"           Apply work to each matching file
   cook "work" v3 pick "criteria"       3 parallel versions, pick best
   cook "A" vs "B" pick "criteria"     Fork-join: two approaches
   cook "A" vs "B" merge "criteria"    Fork-join: synthesize best parts
