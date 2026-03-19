@@ -64,6 +64,8 @@ ${BOLD}Usage:${RESET}
   cook "work" "review" "gate"          Work + review loop (custom prompts)
   cook "work" review x3                Review loop repeated 3 times
   cook "work" x3 review               Work repeated 3 times, then review
+  cook "work" review confirm           Review + human approval gate
+  cook "work" confirm "Deploy?"       Work + custom confirmation message
   cook "work" review ralph 5 "gate"   Review loop + ralph outer loop
   cook "work" v3 pick "criteria"       3 parallel versions, pick best
   cook "A" vs "B" pick "criteria"     Fork-join: two approaches

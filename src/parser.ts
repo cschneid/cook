@@ -11,6 +11,7 @@ export type Node =
   | { type: 'repeat'; inner: Node; count: number }
   | { type: 'review'; inner: Node; reviewPrompt?: string; gatePrompt?: string; iteratePrompt?: string; maxIterations: number }
   | { type: 'ralph'; inner: Node; maxTasks: number; gatePrompt: string }
+  | { type: 'confirm'; inner: Node; message?: string }
   | { type: 'composition'; branches: Node[]; resolver: Resolver; criteria?: string }
 
 // --- Parsed flags ---
@@ -40,7 +41,7 @@ export interface ParsedFlags {
 
 // --- Reserved keywords and patterns ---
 
-const RESERVED_KEYWORDS = new Set(['review', 'ralph', 'race', 'repeat', 'vs', 'pick', 'merge', 'compare'])
+const RESERVED_KEYWORDS = new Set(['review', 'ralph', 'race', 'repeat', 'vs', 'pick', 'merge', 'compare', 'confirm'])
 const XN_PATTERN = /^x(\d+)$/i
 const VN_PATTERN = /^v(\d+)$/i
 const BARE_NUMBER = /^\d+$/
@@ -243,6 +244,19 @@ function parsePipeline(tokens: string[], parsedFlags: ParsedFlags): Node {
         iteratePrompt,
         maxIterations,
       }
+      continue
+    }
+
+    // confirm keyword — human gate (pause for y/n)
+    if (lower === 'confirm') {
+      i++
+      let message: string | undefined
+      // Optional message string
+      if (i < tokens.length && !isReserved(tokens[i]) && !isBareNumber(tokens[i])) {
+        message = tokens[i]
+        i++
+      }
+      current = { type: 'confirm', inner: current, message }
       continue
     }
 

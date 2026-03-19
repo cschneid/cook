@@ -79,6 +79,8 @@ export async function execute(node: Node, ctx: ExecutionContext): Promise<Execut
       return executeReview(node, ctx)
     case 'ralph':
       return executeRalph(node, ctx)
+    case 'confirm':
+      return executeConfirm(node, ctx)
     case 'composition':
       return executeComposition(node, ctx)
   }
@@ -182,6 +184,39 @@ async function executeRepeat(
     })
   }
 
+  return result
+}
+
+// --- Confirm: human gate ---
+
+async function executeConfirm(
+  node: { type: 'confirm'; inner: Node; message?: string },
+  ctx: ExecutionContext,
+): Promise<ExecutionResult> {
+  // Execute inner node first
+  const result = await execute(node.inner, ctx)
+
+  // Show summary of what was done
+  const message = node.message ?? 'Continue with the pipeline?'
+  logPhase(`Confirm gate`)
+
+  // Show a snippet of the last message so the human knows what happened
+  const preview = result.lastMessage.trim().split('\n').slice(-5).join('\n')
+  if (preview) {
+    console.error('')
+    for (const line of preview.split('\n')) {
+      logStep(line)
+    }
+    console.error('')
+  }
+
+  const approved = await confirm(`  ${message} [Y/n] `)
+  if (!approved) {
+    logWarn('Confirm gate: rejected by user — aborting pipeline')
+    throw new Error('Pipeline aborted: user rejected at confirm gate')
+  }
+
+  logOK('Confirm gate: approved')
   return result
 }
 
@@ -711,6 +746,18 @@ async function executeBranchForComposition(
           return { ...result, lastMessage: output }
         }
       }
+      return result
+    }
+
+    case 'confirm': {
+      // Execute inner, then ask for human confirmation
+      const result = await executeBranchForComposition(node.inner, ctx, pool, emitter)
+      const message = node.message ?? 'Continue with this branch?'
+      const approved = await confirm(`  ${message} [Y/n] `)
+      if (!approved) {
+        throw new Error('Pipeline aborted: user rejected at confirm gate')
+      }
+      logOK('Confirm gate: approved')
       return result
     }
 

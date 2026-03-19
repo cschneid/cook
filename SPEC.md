@@ -20,12 +20,12 @@ Operators compose left to right by position:
 
 ```
 cook "<work>" [xN | repeat N] [review ["<review>"] ["<gate>"] ["<iterate>"] [max-iterations]] \
-     [ralph [N] "<ralph-gate>"] \
+     [confirm ["<message>"]] [ralph [N] "<ralph-gate>"] \
      [vN | race N | vs ... ] [resolver] ["<criteria>"] \
      [vN | race N] [resolver] ["<criteria>"]
 ```
 
-**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
+**Reserved keywords**: `review`, `ralph`, `race`, `repeat`, `vs`, `pick`, `merge`, `compare`, `confirm`. The patterns `xN` and `vN` (where N is a digit) are also reserved. `xN` is shorthand for `repeat N`; `vN` is shorthand for `race N`. A bare number is `max-iterations`. Any other string fills the next prompt slot.
 
 ---
 
@@ -130,6 +130,39 @@ When the `review` keyword is used with no prompts, defaults are applied:
 - **gate prompt**: `Based on the review, respond with exactly DONE or ITERATE on its own line, followed by a brief reason. DONE if: the work is complete and no High severity issues remain. ITERATE if: there are High severity issues or the work is incomplete.`
 - **iterate**: reuses the work prompt
 - **max-iterations**: 3
+
+---
+
+## confirm
+
+The `confirm` keyword adds a human gate — it pauses the pipeline, shows a preview of the last output, and waits for the user to approve (y) or reject (n). Critical for high-stakes pipelines where you want a human checkpoint before proceeding.
+
+```sh
+cook "<work>" [xN] [review ...] confirm ["<message>"]
+```
+
+If the user approves, the pipeline continues. If rejected, it aborts.
+
+```sh
+# Simple confirmation after work
+cook "Refactor the auth module" confirm
+
+# Custom message
+cook "Drop and recreate the database schema" confirm "Apply schema changes?"
+
+# Review loop + human gate
+cook "Implement payment processing" review confirm "Deploy to staging?"
+```
+
+### confirm composes with everything
+
+`confirm` wraps everything to its left, just like the other operators:
+
+```
+cook "work" confirm                        # work → confirm
+cook "work" review confirm                 # work → review loop → confirm
+cook "work" x3 review confirm "Ship it?"   # work×3 → review → confirm
+```
 
 ---
 
